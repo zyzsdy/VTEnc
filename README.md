@@ -108,6 +108,9 @@ vtenc --audio-only -i recording.flac -f adts -o recording.aac
 vtenc -i input.mp4 -o resized.mp4 \
   --crop 8,8,8,8 --output-res 1280x720
 
+# 固定宽度为 480，按比例计算高度。1280×720 的视频会缩放到 480×270
+vtenc -i input.mp4 -o scaled.mp4 --output-res 480x-2
+
 # YADIF 场倍反交错
 vtenc -i interlaced.mp4 -o progressive.mp4 --vpp-yadif mode=bob
 
@@ -121,6 +124,21 @@ vtenc -i input.mp4 -o subtitled.mp4 \
 # 转为 30000/1001 fps 的固定帧率
 vtenc -i input.mp4 -o cfr.mp4 --avsync cfr --fps 30000/1001
 ```
+
+`--output-res` 接受 `宽x高` 或 `宽:高`。宽和高使用 [FFmpeg scale](https://ffmpeg.org/ffmpeg-filters.html#scale) 的整数尺寸规则，以裁剪后、旋转前的图像为准。下表以 1280×720 为例。
+
+| 写法 | 含义 | 输出尺寸 |
+| --- | --- | --- |
+| `480x0` | 固定宽度，保留原高度 | 480×720 |
+| `0:360` | 保留原宽度，固定高度 | 1280×360 |
+| `480x-1` | 按比例计算高度，取最近的整数 | 480×270 |
+| `-2:270` | 按比例计算宽度，取最近的偶数 | 480×270 |
+| `480x-16` | 按比例计算高度，取最近的 16 的倍数 | 480×272 |
+| `0x0` 或 `-1x-2` | 两边为零或两边均为负数时，保留裁剪后的尺寸 | 1280×720 |
+
+仅一边为 `-N` 时，按另一边推算并取最接近的 N 的倍数，等距时向上取整。4:2:0 要求最终宽高均为正偶数。例如 `482x-1` 算出的高度为 271，VTEnc 会报错。改用 `482x-2` 可得到 482×272。`--input-res` 仍只接受两个正偶数。
+
+VTEnc 默认保留像素宽高比（SAR），固定宽高或使用 `0` 可能拉伸画面。如需指定显示宽高比，请使用 `--dar`。
 
 裁剪边距和输出尺寸须满足所选滤镜的要求。YADIF、Bob 和 IVTC 互斥；自动场序需要明确的输入元数据，缺失时应根据素材指定场序。色彩转换、HDR→SDR 和字幕高级参数可分别通过 `--help vpp-colorspace`、`--help vpp-subburn` 查看。
 

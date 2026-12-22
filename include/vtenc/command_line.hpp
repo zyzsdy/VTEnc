@@ -71,6 +71,7 @@ struct FilterConfig {
     IvtcConfig ivtc;
     bool bob = false;
     FieldOrder field_order = FieldOrder::automatic;
+    // Per axis: 0 keeps the cropped size, -N scales proportionally to a multiple of N.
     std::optional<std::array<int, 2>> output_size;
     std::array<int, 4> crop{}; // left, top, right, bottom in stored luma pixels.
     ColorRange range = ColorRange::automatic;

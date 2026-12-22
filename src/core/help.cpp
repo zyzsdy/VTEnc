@@ -220,10 +220,14 @@ constexpr HelpOption options[] = {
       vertical margins divisible by four. The remaining raster must be valid.
       Geometry processing runs on Metal before subtitles.
 )"},
-    {"Filters", "--output-res", "WIDTHxHEIGHT",
-     "Resize cropped video with Metal bilinear sampling.", R"(      Requires avformat input and positive, even dimensions. Pixel aspect ratio is
-      preserved unless --dar overrides it; explicit output size may stretch the image.
-      No antialiasing downscale is provided.
+    {"Filters", "--output-res", "WIDTHxHEIGHT|WIDTH:HEIGHT",
+     "Resize cropped video with Metal bilinear sampling.", R"(      Requires avformat input. Positive values set the exact size. 0 keeps the
+      corresponding cropped dimension. A single -N scales proportionally and rounds
+      to the nearest multiple of N (ties up). Two negative values act like 0x0.
+      Use -1 for the nearest integer or -2 for the nearest even size, e.g. 480x-2
+      or -2:270. Both final dimensions must be positive and even for 4:2:0.
+      Pixel aspect ratio is preserved unless --dar overrides it. Fixed dimensions
+      may stretch the image. No antialiasing downscale is provided.
 )"},
     {"Filters", "--output-range", "limited|full",
      "Convert output sample range on Metal.", R"(      Requires avformat input; by default the source range is preserved.

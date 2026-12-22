@@ -15,13 +15,16 @@
 
 namespace vtenc {
 namespace {
-std::int32_t positive_integer(std::string_view value, std::string_view option) {
+std::int32_t parse_integer(std::string_view value, std::string_view option, std::int32_t minimum) {
     std::int32_t number = 0;
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
-    if (error != std::errc{} || end != value.data() + value.size() || number <= 0) {
-        throw std::invalid_argument(std::string(option) + " requires an integer in 1..2147483647");
+    if (error != std::errc{} || end != value.data() + value.size() || number < minimum) {
+        throw std::invalid_argument(std::string(option) + " requires an integer in " + std::to_string(minimum) + "..2147483647");
     }
     return number;
+}
+std::int32_t positive_integer(std::string_view value, std::string_view option) {
+    return parse_integer(value, option, 1);
 }
 double positive_seconds(std::string_view value, std::string_view option) {
     double number = 0;
@@ -285,15 +288,17 @@ CommandLine parse_command_line(std::span<const std::string_view> args) {
                 if (n < 3) rest.remove_prefix(split + 1);
             }
         } else if (arg == "--input-res" || arg == "--output-res") {
-            const auto split = value.find('x');
+            const bool output = arg == "--output-res";
+            const auto split = value.find_first_of(output ? "x:" : "x");
             if (split == std::string_view::npos) throw std::invalid_argument(std::string(arg) + " requires WIDTHxHEIGHT");
-            const int width = positive_integer(value.substr(0, split), arg);
-            const int height = positive_integer(value.substr(split + 1), arg);
-            if (width % 2 || height % 2) {
+            const int minimum = output ? -std::numeric_limits<std::int32_t>::max() : 1;
+            const int width = parse_integer(value.substr(0, split), arg, minimum);
+            const int height = parse_integer(value.substr(split + 1), arg, minimum);
+            if ((width > 0 && width % 2) || (height > 0 && height % 2)) {
                 throw std::invalid_argument(std::string(arg) + " requires even width and height for 4:2:0");
             }
-            if (arg == "--input-res") { result.probe.width = width; result.probe.height = height; }
-            else { result.encode.filter.output_size = {width, height}; result.encode.filter.requested = true; }
+            if (output) { result.encode.filter.output_size = {width, height}; result.encode.filter.requested = true; }
+            else { result.probe.width = width; result.probe.height = height; }
         } else if (arg == "--avsync") {
             if (value == "vfr") result.encode.sync = SyncMode::vfr;
             else if (value == "cfr") result.encode.sync = SyncMode::cfr;

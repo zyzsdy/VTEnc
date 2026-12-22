@@ -5,9 +5,35 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 namespace vtenc {
 namespace {
+std::array<int, 2> resolve_output_size(const FilterConfig& filter, int width, int height) {
+    const auto [w, h] = filter.output_size.value_or(std::array{0, 0});
+    if (w < 0 && h < 0) return {width, height};
+    std::int64_t out_width = w == 0 ? width : w;
+    std::int64_t out_height = h == 0 ? height : h;
+    // Round the ratio directly to a multiple of N, with ties going up.
+    const auto infer = [](std::int64_t numerator, int denominator, std::int64_t multiple) {
+        const auto divisor = denominator * multiple;
+        return ((numerator + divisor / 2) / divisor) * multiple;
+    };
+    if (out_width < 0) out_width = infer(out_height * width, height, -out_width);
+    else if (out_height < 0) out_height = infer(out_width * height, width, -out_height);
+
+    if (out_width <= 0 || out_height <= 0 || out_width > std::numeric_limits<int>::max() ||
+        out_height > std::numeric_limits<int>::max()) {
+        throw std::runtime_error("--output-res resolved to an invalid size " +
+                                 std::to_string(out_width) + "x" + std::to_string(out_height));
+    }
+    if (out_width % 2 || out_height % 2) {
+        throw std::runtime_error("--output-res resolved to " + std::to_string(out_width) + "x" +
+            std::to_string(out_height) + ". 4:2:0 requires even dimensions. Use -2 to infer an even size.");
+    }
+    return {static_cast<int>(out_width), static_cast<int>(out_height)};
+}
+
 struct PixelFormat { int depth; bool full; };
 PixelFormat describe(OSType type) {
     switch (type) {
@@ -83,8 +109,7 @@ FilterPlan make_filter_plan(const EncodeConfig& config, CMFormatDescriptionRef f
     if (config.filter.bob && (height % 4 || crop[1] % 4 || crop[3] % 4 || cropped_height < 4)) {
         throw std::runtime_error("Bob requires source height and vertical crop margins divisible by four, leaving at least four rows");
     }
-    const auto size = config.filter.output_size.value_or(std::array<int, 2>{static_cast<int>(cropped_width), static_cast<int>(cropped_height)});
-    if (size[0] <= 0 || size[1] <= 0 || size[0] % 2 || size[1] % 2) throw std::runtime_error("GPU output dimensions must be positive and even");
+    const auto size = resolve_output_size(config.filter, static_cast<int>(cropped_width), static_cast<int>(cropped_height));
     const auto input_type = CVPixelBufferGetPixelFormatType(source);
     auto input = describe(input_type);
     if (config.filter.input_range != ColorRange::automatic) input.full = config.filter.input_range == ColorRange::full;
