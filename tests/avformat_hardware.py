@@ -51,12 +51,12 @@ def verify(source, output, codec="h264", depth=8, bob=False, audio=True, pipe_in
         source_base, output_base = Fraction(src_audio["time_base"]), Fraction(dst_audio["time_base"])
         error = max(abs(int(a["pts"]) * source_base - int(b["pts"]) * output_base) for a, b in zip(src_packets, dst_packets))
         require(error <= output_base / 2, "Audio timestamp error exceeds half an output sample")
-        # TS packets contain ADTS headers while MP4 packets do not. Compare a
-        # common compressed representation and actual PCM, including trims.
+        # Rebuild ADTS on both sides. TS can carry per-packet buffer fullness
+        # that MP4 does not store. Also compare decoded PCM, including trims.
         for form in ["adts", "s16le"]:
             def digest(path):
                 command = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", "0:a:0"]
-                if form == "adts": command += ["-c:a", "copy"]
+                if form == "adts": command += ["-c:a", "copy", "-bsf:a", "aac_adtstoasc"]
                 data = subprocess.check_output([*command, "-f", form, "-"], timeout=60)
                 return len(data), hashlib.sha256(data).hexdigest()
             require(digest(source) == digest(output), f"Copied audio {form} differs")
